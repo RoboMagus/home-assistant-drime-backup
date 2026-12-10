@@ -28,6 +28,22 @@ class ActiveBackupData:
 
 
 @dataclass(frozen=True, kw_only=True)
+class WorkspaceUsage:
+    """Workspace usage information."""
+
+    limit: int
+    used: int
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Create an instance from a JSON serialization."""
+        return cls(
+            limit=data["limit"],
+            used=data["used"],
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class DrimeFileInfo:
     """Drime file info class."""
 
@@ -63,3 +79,4 @@ class DrimeData:
     storage_available: int
     total_backup_size: int | None
     folder_sizes: dict[str, int]
+    workspace_sizes: dict[int, WorkspaceUsage]

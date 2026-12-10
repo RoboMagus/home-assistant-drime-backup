@@ -8,8 +8,8 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import DrimeApiClientAuthenticationError
-from .const import CONF_EXTRA_PATHS, CONF_USER_ID
-from .data import ActiveBackupData, DrimeConfigEntry, DrimeData
+from .const import CONF_EXTRA_PATHS, CONF_EXTRA_WORKSPACE_IDS, CONF_USER_ID
+from .data import ActiveBackupData, DrimeConfigEntry, DrimeData, WorkspaceUsage
 
 LOGGER = logging.getLogger(__name__)
 
@@ -42,12 +42,18 @@ class DrimeUpdateCoordinator(DataUpdateCoordinator[DrimeData]):
                 }
                 LOGGER.debug("Folder sizes: %r", folder_sizes)
 
+            workspace_sizes = {}
+            for wid in self.config_entry.options.get(CONF_EXTRA_WORKSPACE_IDS):
+                workspace_usage = await self.config_entry.runtime_data.client.get_space_usage(wid)
+                workspace_sizes[wid] = WorkspaceUsage.from_dict(workspace_usage["workspace"])
+
             return DrimeData(
                 100 * space_usage["used"] / space_usage["available"],
                 space_usage["used"],
                 space_usage["available"],
                 folder_sizes.get(self.config_entry.runtime_data.backup_folder.hash),
                 folder_sizes,
+                workspace_sizes,
             )
         except DrimeApiClientAuthenticationError as exception:
             LOGGER.exception("Drime authentication error. Please check API key permissions.")

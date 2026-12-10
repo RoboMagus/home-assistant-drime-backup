@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE, UnitOfInformation
 from homeassistant.util.unit_conversion import InformationConverter
 
-from .const import CONF_EXTRA_PATHS
+from .const import CONF_EXTRA_PATHS, CONF_EXTRA_WORKSPACE_IDS
 from .entity import DrimeEntity
 
 if TYPE_CHECKING:
@@ -88,6 +88,21 @@ async def async_setup_entry(
         )
         for path, ehash in entry.options.get(CONF_EXTRA_PATHS, {}).items()
     )
+    entities.extend(
+        DrimeWorkspaceStorageSensor(
+            coordinator=entry.runtime_data.coordinator,
+            entity_description=SensorEntityDescription(
+                key=wid,
+                name=f"Total size of workspace {wid}",
+                icon="mdi:database",
+                device_class=SensorDeviceClass.DATA_SIZE,
+                native_unit_of_measurement=UnitOfInformation.BYTES,
+                suggested_display_precision=2,
+                suggested_unit_of_measurement=UnitOfInformation.GIBIBYTES,
+            ),
+        )
+        for wid in entry.options.get(CONF_EXTRA_WORKSPACE_IDS, [])
+    )
     entities.append(
         ActiveBackupSensor(
             coordinator=entry.runtime_data.coordinator,
@@ -118,6 +133,15 @@ class DrimeSensor(DrimeEntity, SensorEntity):
         self.entity_description = entity_description
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{entity_description.key}_sensor"
 
+    def convert_size(self, size: int) -> int | float:
+        """Convert attribute units to match sensor unit_of_measurement."""
+        if (wanted := self.unit_of_measurement) != (native := self.native_unit_of_measurement):
+            size = InformationConverter.convert(size, native, wanted)
+            if dp := self._sensor_option_display_precision:
+                size = round(size, dp)
+
+        return size
+
     @property
     @override
     def native_value(self) -> int | None:
@@ -142,6 +166,34 @@ class DrimeExtraPathSensor(DrimeSensor):
     def native_value(self) -> int | None:
         """Return the native value of the sensor."""
         return self.coordinator.data.folder_sizes.get(self.entity_description.key)
+
+
+class DrimeWorkspaceStorageSensor(DrimeSensor):
+    """drime Sensor class for workspace storage."""
+
+    def __init__(
+        self,
+        coordinator: DrimeUpdateCoordinator,
+        entity_description: SensorEntityDescription,
+    ) -> None:
+        """Initialize the sensor class."""
+        super().__init__(coordinator, entity_description)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_workspace_{entity_description.key}_sensor"
+
+    @property
+    @override
+    def native_value(self) -> int | None:
+        """Return the native value of the sensor."""
+        return self.coordinator.data.workspace_sizes.get(self.entity_description.key).used
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the state attributes."""
+        workspace_usage = self.coordinator.data.workspace_sizes.get(self.entity_description.key)
+        return {
+            "limit": self.convert_size(workspace_usage.limit) if workspace_usage.limit else "N/A",
+        }
 
 
 class ActiveBackupSensor(DrimeSensor):
@@ -178,12 +230,3 @@ class ActiveBackupSensor(DrimeSensor):
             "Total size": self.convert_size(backup.total_size),
             "Start time": backup.upload_start_time,
         }
-
-    def convert_size(self, size: int) -> int | float:
-        """Convert attribute units to match sensor unit_of_measurement."""
-        if (wanted := self.unit_of_measurement) != (native := self.native_unit_of_measurement):
-            size = InformationConverter.convert(size, native, wanted)
-            if dp := self._sensor_option_display_precision:
-                size = round(size, dp)
-
-        return size

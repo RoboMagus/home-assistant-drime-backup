@@ -50,12 +50,14 @@
     "step": {
       "init": {
         "data": {
-          "extra_paths": "Extra paths"
+          "extra_paths": "Extra paths",
+          "extra_workspace_ids": "Workspaces"
         },
         "data_description": {
-          "extra_paths": "Extra folder paths to track."
+          "extra_paths": "Extra folder paths to create storage sensor for.",
+          "extra_workspace_ids": "Workspaces to create storage sensor for."
         },
-        "description": "Select additional paths to track storage usage for.",
+        "description": "Select additional paths and workspaces to track storage usage for.",
         "title": "Options Drime"
       }
     }

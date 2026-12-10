@@ -15,6 +15,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -27,6 +28,7 @@ from homeassistant.loader import async_get_loaded_integration
 from .api import DrimeApiClientAuthenticationError, DrimeClient
 from .const import (
     CONF_EXTRA_PATHS,
+    CONF_EXTRA_WORKSPACE_IDS,
     CONF_PROXY_URL,
     CONF_USER_ID,
     DEFAULT_BACKUP_PATH,
@@ -202,11 +204,28 @@ class DrimeOptionsFlowHandler(config_entries.OptionsFlow):
         self.api_key = self.config_entry.data[CONF_API_KEY]
         self.user_id = self.config_entry.data[CONF_USER_ID]
 
+        proxy_url = self.config_entry.data.get(CONF_PROXY_URL)
+        session = async_create_clientsession(self.hass, proxy=proxy_url)
+        client = DrimeClient(
+            api_key=self.api_key,
+            session=session,
+        )
+        workspaces = await client.get_workspaces()
+        workspace_options = [
+            SelectOptionDict(
+                value=str(workspace.get("id")),
+                label=workspace.get("name"),
+            )
+            for workspace in workspaces.get("workspaces", [])
+            if workspace.get("id", 0) != 0
+        ]
+
         _errors = {}
         if user_input is not None:
             try:
                 folders_resp = await self._test_folders(folders=user_input[CONF_EXTRA_PATHS])
                 extra_paths = {f"/{f.name}": f.hash for f in folders_resp}
+                extra_workspace_ids = [int(w) for w in user_input[CONF_EXTRA_WORKSPACE_IDS]]
             except PathNotFoundError as exception:
                 LOGGER.warning("Drime Options Flow path not found: %s", exception)
                 _errors["base"] = f"Path not found: {exception}"
@@ -215,20 +234,34 @@ class DrimeOptionsFlowHandler(config_entries.OptionsFlow):
                 _errors["base"] = "unknown"
             else:
                 return self.async_create_entry(
-                    title=f"{self.config_entry.title}-Options", data={CONF_EXTRA_PATHS: extra_paths}
+                    title=f"{self.config_entry.title}-Options",
+                    data={CONF_EXTRA_PATHS: extra_paths, CONF_EXTRA_WORKSPACE_IDS: extra_workspace_ids},
                 )
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_EXTRA_PATHS,
-                        default=list(self.options.get(CONF_EXTRA_PATHS, {}).keys()),
-                    ): SelectSelector(
-                        SelectSelectorConfig(options=[], custom_value=True, multiple=True, mode=SelectSelectorMode.LIST)
-                    ),
-                }
+            data_schema=self.add_suggested_values_to_schema(
+                data_schema=vol.Schema(
+                    {
+                        vol.Optional(CONF_EXTRA_PATHS): SelectSelector(
+                            SelectSelectorConfig(
+                                options=[], custom_value=True, multiple=True, mode=SelectSelectorMode.LIST
+                            )
+                        ),
+                        vol.Optional(CONF_EXTRA_WORKSPACE_IDS): SelectSelector(
+                            SelectSelectorConfig(
+                                options=workspace_options,
+                                custom_value=False,
+                                multiple=True,
+                                mode=SelectSelectorMode.DROPDOWN,
+                            )
+                        ),
+                    },
+                ),
+                suggested_values={
+                    CONF_EXTRA_PATHS: list(self.options.get(CONF_EXTRA_PATHS, {}).keys()),
+                    CONF_EXTRA_WORKSPACE_IDS: [str(wid) for wid in self.options.get(CONF_EXTRA_WORKSPACE_IDS, [])],
+                },
             ),
             errors=_errors,
         )
