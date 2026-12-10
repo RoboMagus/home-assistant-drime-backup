@@ -204,26 +204,12 @@ class DrimeOptionsFlowHandler(config_entries.OptionsFlow):
         self.api_key = self.config_entry.data[CONF_API_KEY]
         self.user_id = self.config_entry.data[CONF_USER_ID]
 
-        proxy_url = self.config_entry.data.get(CONF_PROXY_URL)
-        session = async_create_clientsession(self.hass, proxy=proxy_url)
-        client = DrimeClient(
-            api_key=self.api_key,
-            session=session,
-        )
-        workspaces = await client.get_workspaces()
-        workspace_options = [
-            SelectOptionDict(
-                value=str(workspace.get("id")),
-                label=workspace.get("name"),
-            )
-            for workspace in workspaces.get("workspaces", [])
-            if workspace.get("id", 0) != 0
-        ]
+        client = self._create_client()
 
         _errors = {}
         if user_input is not None:
             try:
-                folders_resp = await self._test_folders(folders=user_input[CONF_EXTRA_PATHS])
+                folders_resp = await self._test_folders(client=client, folders=user_input[CONF_EXTRA_PATHS])
                 extra_paths = {f"/{f.name}": f.hash for f in folders_resp}
                 extra_workspace_ids = [int(w) for w in user_input[CONF_EXTRA_WORKSPACE_IDS]]
             except PathNotFoundError as exception:
@@ -250,7 +236,7 @@ class DrimeOptionsFlowHandler(config_entries.OptionsFlow):
                         ),
                         vol.Optional(CONF_EXTRA_WORKSPACE_IDS): SelectSelector(
                             SelectSelectorConfig(
-                                options=workspace_options,
+                                options=await self._get_workspace_options(client),
                                 custom_value=False,
                                 multiple=True,
                                 mode=SelectSelectorMode.DROPDOWN,
@@ -266,15 +252,30 @@ class DrimeOptionsFlowHandler(config_entries.OptionsFlow):
             errors=_errors,
         )
 
-    async def _test_folders(self, folders: list[str]) -> Any:
+    async def _get_workspace_options(self, client: DrimeClient) -> list[SelectOptionDict]:
+        workspaces = await client.get_workspaces()
+        return [
+            SelectOptionDict(
+                value=str(workspace.get("id")),
+                label=workspace.get("name"),
+            )
+            for workspace in workspaces.get("workspaces", [])
+            if workspace.get("id", 0) != 0
+        ]
+
+    def _create_client(self) -> DrimeClient:
+        proxy_url = self.config_entry.data.get(CONF_PROXY_URL)
+        api_key = self.config_entry.data[CONF_API_KEY]
+        session = async_create_clientsession(self.hass, proxy=proxy_url)
+        return DrimeClient(
+            api_key=api_key,
+            session=session,
+        )
+
+    async def _test_folders(self, client: DrimeClient, folders: list[str]) -> Any:
         """Validate requested folders."""
         if not folders:
             return []
-
-        client = DrimeClient(
-            api_key=self.api_key,
-            session=async_create_clientsession(self.hass),
-        )
 
         fids = await client.get_folders_ids(folders, self.user_id)
         for i, folder in enumerate(folders):
