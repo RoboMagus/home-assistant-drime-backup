@@ -1042,6 +1042,9 @@ paths:
                   type: object
                   description: Free-form correlation data (max 8KB JSON), echoed in responses and webhook payloads.
                   additionalProperties: true
+                attach_final_pdf:
+                  type: boolean
+                  description: 'Attach the signed PDF and the audit certificate to the final e-mails (to the sender and to each signer). With false they carry only the secure link to the signed document. When omitted, the account''s Sign preference applies (true unless changed).'
           multipart/form-data:
             schema:
               type: object
@@ -1141,6 +1144,9 @@ paths:
                   type: object
                   description: Free-form correlation data (max 8KB JSON), echoed in responses and webhook payloads.
                   additionalProperties: true
+                attach_final_pdf:
+                  type: boolean
+                  description: 'Attach the signed PDF and the audit certificate to the final e-mails (to the sender and to each signer). With false they carry only the secure link to the signed document. When omitted, the account''s Sign preference applies (true unless changed).'
       responses:
         '200':
           description: Envelope created (and sent if `send` was true). Each signer includes its `signing_url`.
@@ -1232,6 +1238,9 @@ paths:
                 reminder_interval:
                   type: string
                   enum: [1_day, 2_days, 3_days, 7_days]
+                attach_final_pdf:
+                  type: boolean
+                  description: 'Attach the signed PDF and the audit certificate to the final e-mails (to the sender and to each signer). With false they carry only the secure link to the signed document. When omitted, the envelope keeps its value (set at creation from the account''s Sign preference, true unless changed).'
       responses:
         '200':
           description: Envelope sent. Each signer includes its `signing_url`.
@@ -1927,6 +1936,10 @@ components:
           type: object
           description: Free-form correlation data set at creation, echoed here and in webhook payloads
           additionalProperties: true
+        attach_final_pdf:
+          type: boolean
+          nullable: true
+          description: 'Whether the final e-mails carry the signed PDF and the audit certificate as attachments (false: secure link only). null on envelopes created before this option existed, which behave as true.'
         message:
           type: string
         sent_at:
